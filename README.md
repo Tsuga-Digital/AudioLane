@@ -1,42 +1,60 @@
 # AudioLane
 
-A free Mac menu bar app by [Tsuga Digital](https://tsuga.digital). Listen through Bluetooth headphones while using your laptop microphone. When the headphones disconnect, AudioLane chooses the next available output by priority.
+AudioLane is a free Mac menu bar app by [Tsuga Digital](https://tsuga.digital). Use your Bluetooth headphones for sound and your Mac’s microphone for calls. When you turn off the headphones, AudioLane switches to the next available output.
+
+<p align="center">
+  <img src="docs/screenshots/menu.png" width="360" alt="AudioLane menu with EDIFIER headphones selected for output and the MacBook Pro microphone selected for input">
+</p>
+
+*Examples use sample devices and settings.*
 
 ## Install the public beta
 
 [Download AudioLane 0.6.1 for Apple silicon](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.1/AudioLane-0.6.1-arm64.dmg) · [Release notes and checksums](https://github.com/Tsuga-Digital/AudioLane/releases/tag/v0.6.1)
 
-Requires an Apple silicon Mac running macOS 14 or later. This release has no Intel or iOS binary.
+You need a Mac with Apple silicon and macOS 14 or later.
 
 1. Quit any running copy. Open the DMG and drag AudioLane to Applications.
 2. Eject the disk image. Open AudioLane from Applications and look for the headphones in the menu bar.
-3. Open Settings → Devices. Assign roles before adjusting priorities. Use Output Only for headphones and Input Only for your preferred mic.
+3. Open **Settings → Devices**. Set your headphones to **Out Only**. Set your microphone to **In Only**.
 
 AudioLane manages the Mac’s default devices. Apps that select their own hardware can bypass those defaults. If you see an opening error, see [Troubleshooting](#troubleshooting).
 
-## Device roles
+## Choose your devices
 
-New split Bluetooth microphone endpoints start ignored, even if the microphone connects before playback. To use one, select Input Only or Both. Using a Bluetooth headset mic may reduce playback quality. Existing saved choices are preserved.
+In **Settings → Devices**, select a role for each device. Choose **Both** to use its microphone and speakers. Choose **Ignored** to exclude it from automatic selection.
 
-Media & Rules also lets you align system sounds with the output and optionally lower volume or pause Spotify and Apple Music during microphone activity. These actions are off by default. Some devices do not support software volume changes. AudioLane uses device activity as a signal, which may include playback on some duplex devices.
+Set a priority from 0 to 100 for each input and output. A higher number gives the device priority over other available devices. It does not change the volume.
 
-## Automatic output and manual changes
+In this example, the headphones have an output priority of 80. The MacBook Pro speakers have a priority of 50. AudioLane uses the headphones when both are available.
 
-In Devices, set separate input and output priorities from 0 to 100. Higher ranks win for each direction. If headphones ranked 80 disconnect, speakers ranked 50 can take over. Set a virtual device to Ignore if you never want automatic routing to choose it.
+<img src="docs/screenshots/devices.png" width="680" alt="Devices settings showing separate input and output priorities for headphones, a MacBook Pro and a USB audio interface">
 
-In Media & Rules, enable Follow macOS output changes to keep eligible choices made through Control Center, Sound settings or other apps. This option starts off. With Output Guard on and the connected outputs unchanged, a new default holds until Resume Auto, disconnect or quit. Connecting and disconnecting devices still uses the normal routing rules.
+Some Bluetooth headsets appear in macOS as separate input and output devices. AudioLane groups them by Bluetooth address. By default, it ignores the separate headset microphone to keep playback quality high. Select **Both** to enable the microphone.
 
-## Quick switching
+## Switch devices
 
-Open AudioLane in the menu bar. Click the current Output or Input name to choose a device, or use the circular arrows to cycle in one click. Hover over the arrows to see the next device. Choose Resume Auto separately for each direction.
+Click the current **Output** or **Input** in the menu bar to select another device. Click the circular arrows to cycle through devices in priority order. Hover over the arrows to see which device comes next.
 
-Under Settings → Shortcuts, record independent global keys for output and input, such as Control–Option–O and Control–Option–I. Choose the Output or Input segment to set each cycle list. A device can be included in one list and excluded from the other. Virtual and aggregate devices start unchecked. Only connected devices allowed by their role appear.
+In **Settings → Shortcuts**, select **Record Shortcut** for each direction. For example, use **Control–Option–O** for output and **Control–Option–I** for input.
 
-Each press advances in descending priority order and wraps to the first device. With guarding on, a selection holds until Resume Auto, disconnect or quit. Cycling one direction leaves the other direction and all saved priorities unchanged.
+Select **Output** or **Input** above the device list. Check the devices you want to cycle through. Virtual and aggregate devices start unchecked.
 
-## Icon colors
+<img src="docs/screenshots/shortcuts.png" width="680" alt="Shortcuts settings with separate keys for input and output and three devices selected for output switching">
 
-Choose one of nine WaveLock colors in Settings → Appearance. Titanium is the default and the Finder icon. The menu bar keeps the selected icon while the microphone is active. Open the menu to check microphone activity.
+When the guard is on, your selection stays active until you disconnect the device, quit AudioLane or select **Resume Auto**. Switching the output leaves the input unchanged.
+
+## Follow changes in macOS
+
+To keep a selection you make in Control Center, turn on **Settings → Media & Rules → Follow macOS output changes**. This setting also follows changes made by other apps. It is off by default.
+
+In **Media & Rules**, you can also route system sounds to your selected output. When the microphone is active, AudioLane can lower the volume or pause Spotify and Apple Music. These actions are optional. Some devices do not support software volume changes. On some devices that support both input and output, playback can trigger the microphone activity indicator.
+
+## Change the icon
+
+Open **Settings → Appearance** and select a color. The menu bar uses your selected icon. Finder always uses Titanium. Select **Restore Titanium** to return to the default.
+
+<img src="docs/screenshots/appearance.png" width="680" alt="Appearance settings showing nine WaveLock icon colors with Titanium selected">
 
 ## Privacy and troubleshooting
 
