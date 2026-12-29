@@ -1,0 +1,17 @@
+.DS_Store
+.build/
+.swiftpm/
+dist/
+DerivedData/
+xcuserdata/
+.env
+.env.*
+*.p12
+*.p8
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.dmg
+*.zip
+CODEX_HANDOFF.md

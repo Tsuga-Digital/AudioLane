@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>AudioLaneDonationURL</key>
+    <string>https://buy.stripe.com/3cI5kF9QE07991q8UW0ZW0f</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>AudioLane</string>
+    <key>CFBundleIconFile</key>
+    <string>Titanium.icns</string>
+    <key>CFBundleIdentifier</key>
+    <string>digital.tsuga.audiolane</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>AudioLane</string>
+    <key>CFBundleDisplayName</key>
+    <string>AudioLane</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.6.1</string>
+    <key>CFBundleVersion</key>
+    <string>8</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>AudioLane monitors active microphone state to duck or pause media and enforce your preferred audio device routing rules.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>AudioLane uses Apple Events to pause and resume Spotify or Apple Music when your microphone becomes active.</string>
+</dict>
+</plist>
