@@ -206,3 +206,7 @@ The routing tests simulate audio devices. The shortcut test registers temporary 
 ## Support AudioLane
 
 All features are free. You can [make a one-time contribution through Stripe](https://buy.stripe.com/3cI5kF9QE07991q8UW0ZW0f).
+
+## License
+
+The source code is available under the [MIT License](LICENSE). Tsuga Digital reserves the branding and WaveLock artwork. See [Branding and artwork](BRANDING.md) for details.
