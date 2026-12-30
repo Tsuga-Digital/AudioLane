@@ -66,15 +66,30 @@ enum DeviceRole: String, Codable, CaseIterable, Identifiable {
 enum MediaAction: String, Codable, CaseIterable, Identifiable {
     case none = "none"
     case duck = "duck"
+    #if APP_STORE
+    // Preserve other preferences if a direct-download configuration is imported.
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer()
+        let raw = try value.decode(String.self)
+        if raw == "pause" { self = .none; return }
+        guard let action = Self(rawValue: raw) else {
+            throw DecodingError.dataCorruptedError(in: value, debugDescription: "Unknown media action")
+        }
+        self = action
+    }
+    #else
     case pause = "pause"
+    #endif
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .none: return "Do Nothing"
-        case .duck: return "Duck Volume"
-        case .pause: return "Pause Spotify / Music"
+        case .duck: return "Lower Volume"
+        #if !APP_STORE
+        case .pause: return "Pause Music and Spotify"
+        #endif
         }
     }
 }
@@ -171,6 +186,9 @@ struct AppConfig: Codable, Equatable {
     var lockSystemOutput: Bool = true
     // Missing in profiles from before 0.5.0. Preserve automatic routing on upgrade.
     var followMacOutputChanges: Bool? = nil
+    // Manual choices are independent of device priorities.
+    var selectedOutputUID: String?
+    var selectedInputUID: String?
     var mediaAction: MediaAction = .none
     var duckLevelPercent: Double = 25.0
     var resumeDelaySeconds: Double = 1.5
@@ -192,7 +210,13 @@ struct AppConfig: Codable, Equatable {
         if role == .input { manageInput = enabled } else { manageOutput = enabled }
     }
 
+    #if APP_STORE
+    // Leave the Mac's current audio routes alone until the user opts in.
+    static let `default` = AppConfig(manageInput: false, manageOutput: false,
+                                     lockSystemOutput: false, followMacOutputChanges: true)
+    #else
     static let `default` = AppConfig()
+    #endif
 }
 
 struct RouteLogEntry: Identifiable, Equatable {

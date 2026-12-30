@@ -13,6 +13,7 @@ final class RoutingEngine: ObservableObject {
     @Published private(set) var currentSystemOutputUID: String?
     @Published private(set) var temporaryInputUID: String?
     @Published private(set) var temporaryOutputUID: String?
+    @Published private(set) var routeNotices: [AudioRole: String] = [:]
     @Published private(set) var inputStatus: String = "Starting…"
     @Published private(set) var outputStatus: String = "Starting…"
     @Published private(set) var isAnyMicRunning: Bool = false
@@ -63,6 +64,8 @@ final class RoutingEngine: ObservableObject {
     init() {
         self.config = store.load()
         storageWarning = store.warning
+        if config.manageInput { temporaryInputUID = config.selectedInputUID }
+        if config.manageOutput { temporaryOutputUID = config.selectedOutputUID }
 
         terminationObserver = NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
             .sink { [weak self] _ in self?.media.restoreVolume { _ in } }
@@ -160,7 +163,10 @@ final class RoutingEngine: ObservableObject {
             config.profiles[profile.uid] = profile
         }
 
-        if followingMacOutput, current.contains(temporaryOutputUID), !role.allows(.output) {
+        if current.contains(temporaryInputUID), !role.allows(.input) {
+            setTemporary(.input, nil)
+        }
+        if current.contains(temporaryOutputUID), !role.allows(.output) {
             setTemporary(.output, nil)
         }
 
@@ -194,7 +200,7 @@ final class RoutingEngine: ObservableObject {
         for profile in current.profiles {
             config.profiles.removeValue(forKey: profile.uid)
         }
-        if current.contains(temporaryInputUID) { temporaryInputUID = nil }
+        if current.contains(temporaryInputUID) { setTemporary(.input, nil) }
         if current.contains(temporaryOutputUID) { setTemporary(.output, nil) }
 
         persistConfig()
@@ -225,23 +231,23 @@ final class RoutingEngine: ObservableObject {
         do {
             let current = try audio.currentDefaultUID(for: role)
             guard let next = nextDevice(for: role, current: current) else { return }
-            useTemporarily(role, device: next)
+            selectDevice(role, device: next)
         } catch {
-            setStatus(role, "Could not read \(role.title.lowercased()): \(error.localizedDescription)")
+            setStatus(role, "Could not read \(role.title.lowercased()): \(error.localizedDescription)", error: true)
         }
     }
 
-    func useTemporarily(_ role: AudioRole, device: LiveAudioDevice) {
+    func selectDevice(_ role: AudioRole, device: LiveAudioDevice) {
         guard !sleeping, !topologyPending else {
             setStatus(role, "Waiting for audio devices to settle…")
             return
         }
-        guard device.usable(for: role) else {
-            setStatus(role, "\(device.name) cannot be used as default \(role.title.lowercased()).")
+        guard options(for: role).contains(where: { $0.uid == device.uid }) else {
+            setStatus(role, "\(device.name) cannot be used as default \(role.title.lowercased()).", error: true)
             return
         }
         setTemporary(role, device.uid)
-        appendLog("Temporary \(role.title.lowercased()) override → \(device.name)")
+        appendLog("Selected \(role.title.lowercased()) → \(device.name)")
         reset(role)
         reconcile(role)
     }
@@ -393,8 +399,8 @@ final class RoutingEngine: ObservableObject {
             invalidate(.input)
             invalidate(.output)
             topologyPending = true
-            setStatus(.input, "Refresh failed: \(error.localizedDescription)")
-            setStatus(.output, "Refresh failed: \(error.localizedDescription)")
+            setStatus(.input, "Refresh failed: \(error.localizedDescription)", error: true)
+            setStatus(.output, "Refresh failed: \(error.localizedDescription)", error: true)
             refreshFailures += 1
             if refreshFailures <= 2 {
                 scheduleRefresh(topologyChanged: true)
@@ -442,13 +448,13 @@ final class RoutingEngine: ObservableObject {
         var temporary = temporaryUID(for: role)
         let managed = config.isManaged(role)
         let temporaryUsable = temporary.map { uid in
-            liveDevices.contains { $0.uid == uid && $0.usable(for: role) }
+            options(for: role).contains { $0.uid == uid }
         } ?? false
 
         if SwitchDecision.expired(temporary: temporary, usable: temporaryUsable) {
             setTemporary(role, nil)
             temporary = nil
-            appendLog("Temporary \(role.title.lowercased()) override expired (device disconnected)")
+            appendLog("Selected \(role.title.lowercased()) is unavailable")
             if managed { reset(role) } else { invalidate(role) }
         }
 
@@ -460,7 +466,10 @@ final class RoutingEngine: ObservableObject {
                                                             expected: expectedOutputUID, devices: liveDevices, config: config) {
                 reset(.output)
                 temporary = chosen.uid
-                setTemporary(.output, chosen.uid)
+                // Native changes replace any saved in-app choice, but follow the Mac
+                // only for this session, as controlled by Follow macOS output changes.
+                setTemporary(.output, nil)
+                temporaryOutputUID = chosen.uid
                 followingMacOutput = true
                 appendLog("Following macOS output → \(chosen.name)")
             }
@@ -472,7 +481,7 @@ final class RoutingEngine: ObservableObject {
             setCurrent(role, nil)
             invalidate(role)
             if !managed { setTemporary(role, nil) }
-            setStatus(role, "Could not read default: \(error.localizedDescription)")
+            setStatus(role, "Could not read default: \(error.localizedDescription)", error: true)
             return
         }
 
@@ -497,20 +506,21 @@ final class RoutingEngine: ObservableObject {
         let targetUID: String
         switch decision.action {
         case .unmanaged:
-            setStatus(role, "Guard paused")
+            setStatus(role, "Manual switching")
             return
         case .waiting:
             return
         case .contended:
             if !managed { setTemporary(role, nil) }
-            setStatus(role, "Contended by another app — click Retry")
+            setStatus(role, "Contended by another app — click Retry", error: true)
             return
         case .noCandidate:
             setStatus(role, "No eligible \(role.title.lowercased()) device")
             return
         case .confirmed(let uid):
+            saveConfirmedSelection(role, uid: uid)
             let name = displayName(for: uid)
-            setStatus(role, !managed ? "Manual: \(name)" : (temporary == nil ? "Guarded: \(name)" : "Temporary: \(name)"))
+            setStatus(role, !managed ? "Manual: \(name)" : (temporary == nil ? "Guarded: \(name)" : "Selected: \(name)"))
             if role == .output {
                 alignSystemOutputIfNeeded()
             }
@@ -521,7 +531,7 @@ final class RoutingEngine: ObservableObject {
 
         guard let targetDevice = liveDevices.first(where: { $0.uid == targetUID && $0.usable(for: role) }) else {
             if !managed { setTemporary(role, nil) }
-            setStatus(role, "Target \(role.title.lowercased()) device unavailable")
+            setStatus(role, "Target \(role.title.lowercased()) device unavailable", error: true)
             return
         }
 
@@ -529,7 +539,7 @@ final class RoutingEngine: ObservableObject {
         guard state.budget.reserve(at: Date()) else {
             setRoleState(role, state)
             if !managed { setTemporary(role, nil) }
-            setStatus(role, "Contended by another app — click Retry")
+            setStatus(role, "Contended by another app — click Retry", error: true)
             appendLog("\(role.title) write budget reached (3/10s) — backing off")
             return
         }
@@ -556,7 +566,7 @@ final class RoutingEngine: ObservableObject {
                 setRoleState(role, state)
             } else {
                 if !managed { setTemporary(role, nil) }
-                setStatus(role, "Failed to switch: \(error.localizedDescription)")
+                setStatus(role, "Failed to switch: \(error.localizedDescription)", error: true)
             }
             return
         }
@@ -585,11 +595,12 @@ final class RoutingEngine: ObservableObject {
                 }
                 self.setCurrent(role, actual)
                 if actual == targetUID {
+                    self.saveConfirmedSelection(role, uid: targetUID)
                     if !managed && temporary != nil {
                         self.setTemporary(role, nil)
                         self.setStatus(role, "Manual: \(targetDevice.name)")
                     } else {
-                        self.setStatus(role, temporary == nil ? "Guarded: \(targetDevice.name)" : "Temporary: \(targetDevice.name)")
+                        self.setStatus(role, temporary == nil ? "Guarded: \(targetDevice.name)" : "Selected: \(targetDevice.name)")
                     }
                     if role == .output {
                         self.alignSystemOutputIfNeeded()
@@ -600,7 +611,7 @@ final class RoutingEngine: ObservableObject {
             } catch {
                 self.setCurrent(role, nil)
                 if !managed { self.setTemporary(role, nil) }
-                self.setStatus(role, "Could not confirm switch: \(error.localizedDescription)")
+                self.setStatus(role, "Could not confirm switch: \(error.localizedDescription)", error: true)
             }
         }
         setRoleState(role, state)
@@ -656,10 +667,32 @@ final class RoutingEngine: ObservableObject {
             temporaryOutputUID = uid
             followingMacOutput = false
         }
+        if uid == nil { saveSelection(role, uid: nil) }
     }
 
-    private func setStatus(_ role: AudioRole, _ text: String) {
+    // Only keep explicit choices that macOS accepted. Following Control Center
+    // is session-only and must not create a saved choice on the next refresh.
+    private func saveConfirmedSelection(_ role: AudioRole, uid: String) {
+        guard config.isManaged(role), temporaryUID(for: role) == uid,
+              role != .output || !followingMacOutput else { return }
+        saveSelection(role, uid: uid)
+    }
+
+    private func saveSelection(_ role: AudioRole, uid: String?) {
+        if role == .input {
+            guard config.selectedInputUID != uid else { return }
+            config.selectedInputUID = uid
+        } else {
+            guard config.selectedOutputUID != uid else { return }
+            config.selectedOutputUID = uid
+        }
+        persistConfig()
+    }
+
+    private func setStatus(_ role: AudioRole, _ text: String, error: Bool = false) {
         let combined = listenerWarning.map { "\(text) (\($0))" } ?? text
+        let notice = error ? combined : listenerWarning
+        if routeNotices[role] != notice { routeNotices[role] = notice }
         if role == .input { inputStatus = combined } else { outputStatus = combined }
     }
 

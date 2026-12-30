@@ -4,8 +4,9 @@ import Foundation
 final class ProfileStore {
     let warning: String? = nil
     let fileURL = URL(fileURLWithPath: "/dev/null")
-    func load() -> AppConfig { .default }
-    func save(_ config: AppConfig) throws {}
+    static var saved = AppConfig.default
+    func load() -> AppConfig { Self.saved }
+    func save(_ config: AppConfig) throws { Self.saved = config }
 }
 
 final class RouteShortcuts {
@@ -57,13 +58,24 @@ struct OutputFollowSmokeTest {
     @MainActor static func main() async throws {
         let engine = RoutingEngine()
         let audio = engine.audio
+        #if APP_STORE
+        precondition(!engine.config.autoGuardEnabled && !engine.config.lockSystemOutput)
+        precondition(engine.config.followMacOutputChanges == true)
+        audio.output = "speakers"
+        audio.onDefaultDeviceChanged(true)
+        try await Task.sleep(for: .milliseconds(400))
+        precondition(audio.output == "speakers" && audio.writes == 0)
+        audio.output = "headphones"
+        engine.setAutoGuard(true)
+        #endif
+
         engine.setFollowMacOutputChanges(true)
         audio.output = "speakers"
         audio.onDefaultDeviceChanged(true)
         audio.onDefaultDeviceChanged(false)
         try await Task.sleep(for: .milliseconds(400))
         assert(engine.currentOutputUID == "speakers" && engine.temporaryOutputUID == "speakers")
-        assert(audio.writes == 0)
+        assert(audio.writes == 0 && ProfileStore.saved.selectedOutputUID == nil)
 
         engine.resumeAutomatic(.output)
         try await Task.sleep(for: .milliseconds(550))
@@ -99,6 +111,7 @@ struct OutputFollowSmokeTest {
         assert(audio.input == "builtin" && audio.output == "headphones")
         engine.shortcuts.action?(.output)
         assert(audio.input == "builtin" && audio.output == "speakers")
+        assert(ProfileStore.saved.selectedOutputUID == nil) // Still awaiting read-back.
         engine.shortcuts.action?(.input)
         assert(audio.input == "usb" && audio.output == "speakers")
         try await Task.sleep(for: .milliseconds(550))
@@ -106,6 +119,41 @@ struct OutputFollowSmokeTest {
         engine.setCycleInclusion("builtin", for: .input, enabled: false)
         engine.shortcuts.action?(.input)
         assert(audio.input == "usb")
+        // Direct clicks may select a device excluded from the cycle.
+        let builtin = engine.options(for: .input).first { $0.uid == "builtin" }!
+        engine.selectDevice(.input, device: builtin)
+        try await Task.sleep(for: .milliseconds(550))
+        assert(audio.input == "builtin" && audio.output == "speakers")
+        assert(ProfileStore.saved.selectedInputUID == "builtin")
+        assert(ProfileStore.saved.selectedOutputUID == "speakers")
+        assert(engine.routeNotices.isEmpty)
+
+        // A device from the wrong section must never replace the output.
+        engine.selectDevice(.output, device: builtin)
+        assert(audio.output == "speakers" && engine.routeNotices[.output] != nil)
+        let restored = RoutingEngine()
+        try await Task.sleep(for: .milliseconds(550))
+        assert(restored.audio.output == "speakers")
+        assert(restored.config.selectedOutputUID == "speakers")
+        assert(restored.config.selectedInputUID == nil) // Absent on relaunch.
+        restored.resumeAutomatic(.output)
+        try await Task.sleep(for: .milliseconds(550))
+        assert(restored.audio.output == "headphones" && ProfileStore.saved.selectedOutputUID == nil)
+
+        // The single header switch controls both roles, including after restart.
+        restored.setAutoGuard(false)
+        assert(!restored.config.autoGuardEnabled)
+        assert(!ProfileStore.saved.manageInput && !ProfileStore.saved.manageOutput)
+        restored.selectDevice(.output, device: restored.audio.devices[0])
+        try await Task.sleep(for: .milliseconds(550))
+        assert(restored.audio.output == "speakers" && ProfileStore.saved.selectedOutputUID == nil)
+        assert(restored.temporaryOutputUID == nil && restored.routeNotices.isEmpty)
+        restored.setAutoGuard(true)
+        assert(restored.config.autoGuardEnabled)
+        assert(ProfileStore.saved.manageInput && ProfileStore.saved.manageOutput)
+        assert(restored.audio.output == "headphones")
+        print("PASS: Automatic switching toggle controls both roles and restores priorities")
+        print("PASS: Direct selection, eligible roles, relaunch, disconnect and manual switching")
         print("PASS: Independent cycling, rapid changes, exclusions and read-back")
         print("PASS: Follow macOS, coalesced notifications, Resume Auto, disabling, disconnect and reconnect")
     }

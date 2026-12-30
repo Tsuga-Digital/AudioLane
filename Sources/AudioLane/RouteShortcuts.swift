@@ -6,6 +6,12 @@ struct RouteKey: Codable, Equatable {
     let modifiers: UInt32
     let label: String
 
+    init(cycle role: AudioRole) {
+        code = UInt32(role == .output ? kVK_ANSI_O : kVK_ANSI_I)
+        modifiers = UInt32(controlKey | optionKey)
+        label = role == .output ? "⌃⌥O" : "⌃⌥I"
+    }
+
     init?(event: NSEvent) {
         let flags = event.modifierFlags
         guard !flags.intersection([.control, .option, .command]).isEmpty else { return nil }
@@ -91,6 +97,14 @@ final class RouteShortcuts: ObservableObject {
                 register(saved, for: role)
             }
         }
+
+        // Restore custom bindings first so a suggested key never displaces one.
+        for role in AudioRole.allCases where keys[role] == nil {
+            let preference = Self.preference(role)
+            if defaults.object(forKey: preference) == nil && !defaults.bool(forKey: preference + ".cleared") {
+                register(RouteKey(cycle: role), for: role)
+            }
+        }
     }
 
     deinit {
@@ -147,6 +161,7 @@ final class RouteShortcuts: ObservableObject {
         keys[role] = nil
         held.remove(role)
         errors[role] = nil
+        defaults.set(true, forKey: Self.preference(role) + ".cleared")
         defaults.removeObject(forKey: Self.preference(role))
     }
 

@@ -14,8 +14,10 @@ protocol OutputVolumeControl {
 final class MediaController {
     private let audio: OutputVolumeControl
     private var ducked: (device: VolumeTarget, original: Float, applied: Float)?
+    #if !APP_STORE
     private var pausedSpotify = false
     private var pausedMusic = false
+    #endif
     private var isActive = false
     private var releaseWorkItem: DispatchWorkItem?
 
@@ -42,16 +44,18 @@ final class MediaController {
                 let target = max(0, min(1, Float(duckPercent / 100) * original))
                 if audio.setVolume(target, for: device) {
                     ducked = (device, original, target)
-                    onLog("Ducked volume to \(Int((target * 100).rounded()))%")
+                    onLog("Lowered volume to \(Int((target * 100).rounded()))%")
                 }
                 return
             }
 
+    #if !APP_STORE
             restoreVolume(onLog: onLog)
             guard !isActive else { return }
             isActive = true
 
             pauseMediaApps(onLog: onLog)
+    #endif
         } else {
             guard isActive, releaseWorkItem == nil else { return }
             let work = DispatchWorkItem { [weak self] in
@@ -71,9 +75,11 @@ final class MediaController {
 
         restoreVolume(onLog: onLog)
 
+    #if !APP_STORE
         if pausedSpotify || pausedMusic {
             resumeMediaApps(onLog: onLog)
         }
+    #endif
     }
 
     func restoreVolume(onLog: (String) -> Void) {
@@ -88,6 +94,7 @@ final class MediaController {
         }
     }
 
+    #if !APP_STORE
     // MARK: - Apple Events (osascript)
 
     private func pauseMediaApps(onLog: @escaping (String) -> Void) {
@@ -173,4 +180,5 @@ final class MediaController {
             return nil
         }
     }
+    #endif
 }

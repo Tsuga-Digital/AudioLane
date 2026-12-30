@@ -190,8 +190,8 @@ private struct MediaSettingsTab: View {
                 ))
             }
 
-            Section("Smart Media Control") {
-                Picker("When any microphone becomes active", selection: Binding(
+            Section("Microphone") {
+                Picker("When an app uses a microphone", selection: Binding(
                     get: { engine.config.mediaAction },
                     set: { engine.setMediaAction($0) }
                 )) {
@@ -200,28 +200,49 @@ private struct MediaSettingsTab: View {
                     }
                 }
 
-                if engine.config.mediaAction == .duck {
+                switch engine.config.mediaAction {
+                case .none:
+                    Text("AudioLane leaves volume and playback unchanged.")
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                case .duck:
                     HStack {
-                        Text("Duck volume to")
+                        Text("Lower volume to")
                         Slider(value: Binding(
                             get: { engine.config.duckLevelPercent },
                             set: { engine.setDuckLevel($0) }
                         ), in: 5...80, step: 5)
+                        .accessibilityLabel("Percent of the current output volume")
                         Text("\(Int(engine.config.duckLevelPercent))%")
                             .monospacedDigit()
                             .frame(width: 40, alignment: .trailing)
                     }
+                    let example = Int((80 * engine.config.duckLevelPercent / 100).rounded())
+                    Text("This reduces all output audio. For example, 80% drops to \(example)%. AudioLane restores the volume when the mic stops, unless you changed it.")
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                #if !APP_STORE
+                case .pause:
+                    Text("AudioLane pauses playback in Music and Spotify. When the mic stops, it resumes only the players it paused.")
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                #endif
                 }
 
-                HStack {
-                    Text("Resume / restore delay")
-                    Slider(value: Binding(
-                        get: { engine.config.resumeDelaySeconds },
-                        set: { engine.setResumeDelay($0) }
-                    ), in: 0.5...5.0, step: 0.5)
-                    Text(String(format: "%.1fs", engine.config.resumeDelaySeconds))
-                        .monospacedDigit()
-                        .frame(width: 40, alignment: .trailing)
+                if engine.config.mediaAction != .none {
+                    HStack {
+                        Text(engine.config.mediaAction == .duck ? "Restore volume after" : "Resume playback after")
+                        Slider(value: Binding(
+                            get: { engine.config.resumeDelaySeconds },
+                            set: { engine.setResumeDelay($0) }
+                        ), in: 0.5...5.0, step: 0.5)
+                        .accessibilityLabel("Delay after the microphone stops")
+                        Text(String(format: "%.1f s", engine.config.resumeDelaySeconds))
+                            .monospacedDigit()
+                            .frame(width: 40, alignment: .trailing)
+                    }
                 }
             }
 
@@ -332,7 +353,7 @@ private struct ShortcutsTab: View {
                 shortcutRow(.input)
             } footer: {
                 Text(shortcuts.recording == nil
-                     ? "Works in any app while AudioLane is running. Try ⌃⌥O for output and ⌃⌥I for input."
+                     ? "Works in any app while AudioLane is running. The defaults are ⌃⌥O for output and ⌃⌥I for input."
                      : "Use Control, Option or Command with a key. Press Escape to cancel.")
             }
 
@@ -400,23 +421,23 @@ private struct ShortcutsTab: View {
 }
 
 private struct AboutTab: View {
+    #if !APP_STORE
     private var donationURL: URL? {
         guard let link = Bundle.main.object(forInfoDictionaryKey: "AudioLaneDonationURL") as? String,
               let url = URL(string: link), url.scheme == "https", url.host == "buy.stripe.com",
               !url.path.isEmpty, !url.path.hasPrefix("/test_") else { return nil }
         return url
     }
-
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-    }
+    #endif
 
     var body: some View {
         VStack(spacing: 14) {
             WaveLockImage().frame(width: 100, height: 100)
             VStack(spacing: 4) {
                 Text("AudioLane").font(.largeTitle.bold())
-                Text("Version \(version)").foregroundStyle(.secondary)
+                Text(AppVersion.current)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
 
             Text("AudioLane is a free menu bar app by Tsuga Digital. It remembers which speakers, headphones and microphones you prefer as you connect and disconnect devices.")
@@ -424,6 +445,7 @@ private struct AboutTab: View {
                 .frame(maxWidth: 390)
 
             HStack(spacing: 18) {
+                #if !APP_STORE
                 if let donationURL {
                     Link(destination: donationURL) {
                         Label("Support AudioLane", systemImage: "heart")
@@ -432,15 +454,19 @@ private struct AboutTab: View {
                     .help("Support AudioLane with a one-time payment through Stripe")
                 }
 
+                #endif
+                Link("Privacy policy", destination: URL(string: "https://tsuga.digital/tools/audiolane/privacy/")!)
                 Link("Visit Tsuga Digital ↗", destination: URL(string: "https://tsuga.digital")!)
             }
             .padding(.top, 6)
 
+            #if !APP_STORE
             if donationURL != nil {
                 Text("Optional one-time payment via Stripe. Choose any amount from CA$0.50.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

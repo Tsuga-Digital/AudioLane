@@ -5,7 +5,7 @@ AudioLane is a free Mac app from [Tsuga Digital](https://tsuga.digital). It lets
 For example, you can listen through Bluetooth headphones and speak into your Mac’s microphone. When you turn off the headphones, AudioLane can switch to the Mac’s speakers.
 
 <p align="center">
-  <img src="docs/screenshots/menu.png" width="360" alt="AudioLane uses EDIFIER headphones for output and the MacBook Pro microphone for input.">
+  <img src="docs/screenshots/cycle.png" width="334" alt="The checkmark shows the current output. The blue highlight shows which headphones Cycle will select.">
 </p>
 
 *The screenshots show sample devices and settings.*
@@ -15,7 +15,7 @@ For example, you can listen through Bluetooth headphones and speak into your Mac
 You need a Mac with Apple silicon and macOS 14 or later.
 
 1. Quit AudioLane if it is open.
-2. [Download AudioLane 0.6.1 for Apple silicon](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.1/AudioLane-0.6.1-arm64.dmg).
+2. Use Safari to [download AudioLane 0.6.4 for Apple silicon](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.4/AudioLane-0.6.4-arm64.dmg).
 3. Open the disk image (`.dmg`).
 4. Drag **AudioLane** to **Applications**.
 5. Eject the disk image.
@@ -24,7 +24,7 @@ You need a Mac with Apple silicon and macOS 14 or later.
 
 AudioLane opens in the menu bar. It does not open a separate window. If the app does not start, see [Troubleshooting](#troubleshooting).
 
-[Release notes and checksums](https://github.com/Tsuga-Digital/AudioLane/releases/tag/v0.6.1)
+[Release notes and checksums](https://github.com/Tsuga-Digital/AudioLane/releases/tag/v0.6.4) · [ZIP download](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.4/AudioLane-0.6.4-arm64-notarized.zip)
 
 ## Choose your devices
 
@@ -53,23 +53,22 @@ In this example, the headphones have an output priority of 80. The speakers have
 
 ## Switch devices
 
-Click the AudioLane icon in the menu bar. Use the **Output** row for playback or the **Input** row for the microphone.
+Click the AudioLane icon in the menu bar. Use **Output** for playback and **Input** for the microphone. You can change each one separately.
 
-| Task | Action |
-| --- | --- |
-| Select a device | Click the current device name and select another device. |
-| Identify the next device | Move the pointer over the circular arrows. |
-| Switch to the next device | Click the circular arrows. |
-| Use the saved priorities again | Click **Resume Auto** in the applicable row. |
+Use the switch at the top right to turn automatic switching on or off for both input and output.
 
-When the guard is on, AudioLane keeps your selection until you disconnect the device, quit AudioLane or select **Resume Auto**. A change to the output does not change the input.
+A checkmark shows the active device. Click a device name to select it. Move the pointer over **Cycle** to see the next device in blue. Click **Cycle** to switch to it.
+
+With automatic switching on, AudioLane remembers your selection after a restart. To use the saved priorities again, click **Resume Auto**. AudioLane also uses the priorities again if the device disconnects.
 
 ### Set keyboard shortcuts
 
+Version 0.6.4 uses **Control–Option–O** for output and **Control–Option–I** for input by default. It keeps your existing shortcuts.
+
 1. Open **Settings → Shortcuts**.
-2. Next to **Cycle output**, click **Record Shortcut**.
+2. Next to **Cycle output**, click the shortcut or **Record Shortcut**.
 3. Press a key combination, for example **Control–Option–O**.
-4. Next to **Cycle input**, click **Record Shortcut**.
+4. Next to **Cycle input**, click the shortcut or **Record Shortcut**.
 5. Press a different key combination, for example **Control–Option–I**.
 6. Select **Output** above the device list.
 7. Select the devices to include in the output cycle.
@@ -93,15 +92,17 @@ To use the same output for system sounds, select **Keep macOS System Sounds on t
 
 ## Control playback when the microphone is active
 
-Open **Settings → Media & Rules**. Under **When any microphone becomes active**, select an action.
+Open **Settings → Media & Rules**. Select what AudioLane does when an app uses a microphone.
 
 | Action | Result |
 | --- | --- |
-| **Do Nothing** | Playback continues at the same volume. This is the default. |
-| **Duck Volume** | AudioLane reduces the volume. Some devices do not support this function. |
-| **Pause Spotify / Music** | AudioLane pauses playback in Spotify or Apple Music. macOS can ask for permission to control these apps. |
+| **Do Nothing** | AudioLane does not change the volume or playback. This is the default. |
+| **Lower Volume** (previously **Duck Volume**) | AudioLane lowers the output to a percentage of its current volume. At 25%, a volume of 80% drops to 20%. Some devices do not support volume changes. |
+| **Pause Music and Spotify** (direct download) | AudioLane pauses playback in Music and Spotify. macOS can ask for permission to control these apps. |
 
-Use **Resume / restore delay** to set the time before AudioLane restores the volume or resumes playback.
+You can set the delay before AudioLane restores the volume or resumes playback after the microphone stops. If you adjust the volume yourself, AudioLane keeps your change.
+
+If Bluetooth audio sounds muffled during a call, select the Mac microphone for input and the headphones for output. Check the input in the call app too. [Apple explains how the headset microphone affects Bluetooth sound quality.](https://support.apple.com/en-ca/102217)
 
 Some devices use the same audio connection for input and output. On these devices, playback can activate the microphone indicator.
 
@@ -128,13 +129,15 @@ AudioLane does not record audio or send usage data. You do not need an account. 
 
 ### AudioLane does not open
 
+If you received the app as an attachment, [download a fresh copy from GitHub](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.4/AudioLane-0.6.4-arm64.dmg) in Safari. Follow the installation steps above. Keep macOS security settings enabled.
+
 Run these commands in Terminal. They show the macOS version and processor architecture, check the installed app and try to open it.
 
 ```sh
 sw_vers -productVersion
 uname -m
 codesign --verify --deep --strict --verbose=2 /Applications/AudioLane.app
-spctl --assess --type execute --verbose=4 /Applications/AudioLane.app
+syspolicy_check distribution /Applications/AudioLane.app
 open /Applications/AudioLane.app
 ```
 

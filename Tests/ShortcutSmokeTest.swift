@@ -33,6 +33,10 @@ struct ShortcutSmokeTest {
 
         var presses: [AudioRole] = []
         var shortcut: RouteShortcuts? = RouteShortcuts(defaults: defaults)
+        precondition(shortcut!.keys[.output] == RouteKey(cycle: .output) || shortcut!.errors[.output] != nil)
+        precondition(shortcut!.keys[.input] == RouteKey(cycle: .input) || shortcut!.errors[.input] != nil)
+        shortcut!.clear(.input)
+        shortcut!.clear(.output)
         shortcut!.action = { presses.append($0) }
         shortcut!.register(first, for: .output)
         precondition(shortcut!.keys[.output] == first && shortcut!.errors[.output] == nil)
@@ -69,6 +73,8 @@ struct ShortcutSmokeTest {
         precondition(restored.keys[.output] == second && defaults.data(forKey: RouteShortcuts.preference(.input)) == nil)
         restored.clear(.output)
         precondition(restored.keys.isEmpty && defaults.data(forKey: RouteShortcuts.preference(.output)) == nil)
+        let cleared = RouteShortcuts(defaults: defaults)
+        precondition(cleared.keys.isEmpty)
         print("PASS: Independent input and output shortcuts, repeats, conflicts, rebind, restore and clear")
     }
 }

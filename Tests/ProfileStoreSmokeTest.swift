@@ -10,6 +10,10 @@ struct ProfileStoreSmokeTest {
         var config = AppConfig.default
         config.followMacOutputChanges = true
         try store.save(config)
+        assert(store.load().selectedOutputUID == nil && store.load().selectedInputUID == nil)
+        config.selectedOutputUID = "speakers"
+        config.selectedInputUID = "mic"
+        try store.save(config)
         assert(store.load() == config)
 
         let broken = Data("{invalid".utf8)

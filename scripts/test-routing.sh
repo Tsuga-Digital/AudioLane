@@ -18,3 +18,9 @@ swiftc -parse-as-library Sources/AudioLane/{Models,RoutingPolicy,RoutingEngine,M
 
 swiftc -parse-as-library Sources/AudioLane/{Models,ProfileStore}.swift Tests/ProfileStoreSmokeTest.swift -o "$scratch/storage"
 "$scratch/storage"
+
+swiftc -D APP_STORE -parse-as-library Sources/AudioLane/Models.swift Tests/StoreMediaSmokeTest.swift -o "$scratch/store-media"
+"$scratch/store-media"
+
+swiftc -D APP_STORE -parse-as-library Sources/AudioLane/{Models,RoutingPolicy,RoutingEngine,MediaController}.swift Tests/OutputFollowSmokeTest.swift -o "$scratch/store-routing"
+"$scratch/store-routing"

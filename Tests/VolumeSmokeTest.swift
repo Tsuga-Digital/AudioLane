@@ -24,6 +24,16 @@ struct VolumeSmokeTest {
             controller.handleMicrophoneActivity(isRunning: true, action: .duck, duckPercent: 25,
                                                 resumeDelay: 1, onLog: { _ in })
         }
+        controller.handleMicrophoneActivity(isRunning: true, action: .none, duckPercent: 25,
+                                            resumeDelay: 1, onLog: { _ in })
+        assert(audio.levels["speaker"] == 0.9)
+        audio.levels["speaker"] = 0.8
+        duck()
+        assert(audio.levels["speaker"] == 0.2)
+        controller.restoreIfNeeded { _ in }
+        assert(audio.levels["speaker"] == 0.8)
+        audio.levels["speaker"] = 0.9
+
         let speaker = audio.target
         let headset = VolumeTarget(id: 2, uid: "headset")
         duck()
