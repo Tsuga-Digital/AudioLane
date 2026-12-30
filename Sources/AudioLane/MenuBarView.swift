@@ -6,6 +6,7 @@ struct MenuBarView: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        let connected = engine.deviceGroups.filter(\.connected)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 WaveLockImage().frame(width: 32, height: 32)
@@ -18,7 +19,7 @@ struct MenuBarView: View {
                             .help(AppVersion.current)
                     }
                     HStack(spacing: 6) {
-                        Text(engine.config.autoGuardEnabled ? "Automatic switching" : "Manual switching")
+                        Text(switchingStatus)
                             .foregroundStyle(.secondary)
                         if engine.isAnyMicRunning {
                             Label("Mic in use", systemImage: "mic.fill")
@@ -49,12 +50,13 @@ struct MenuBarView: View {
             }
 
             separator
-            RouteSection(engine: engine, shortcuts: engine.shortcuts, role: .output)
+            RouteSection(engine: engine, shortcuts: engine.shortcuts, groups: connected, role: .output)
             separator
-            RouteSection(engine: engine, shortcuts: engine.shortcuts, role: .input)
+            RouteSection(engine: engine, shortcuts: engine.shortcuts, groups: connected, role: .input)
             separator
 
-            deviceRules
+            quickSettings
+            deviceRules(connected)
             separator
 
             VStack(spacing: 0) {
@@ -86,35 +88,45 @@ struct MenuBarView: View {
         .font(.body)
         .padding(.vertical, 10)
         .padding(.horizontal, 5)
-        .frame(width: 332)
+        .frame(width: 362)
+    }
+
+    private var switchingStatus: String {
+        switch (engine.config.manageInput, engine.config.manageOutput) {
+        case (true, true): return "Automatic switching"
+        case (true, false): return "Automatic input only"
+        case (false, true): return "Automatic output only"
+        case (false, false): return "Manual switching"
+        }
     }
 
     private var separator: some View {
         Divider().padding(.horizontal, 7)
     }
 
-    private var deviceRules: some View {
-        let connected = engine.deviceGroups.filter(\.connected)
-        return Menu {
-            ForEach(connected) { device in
-                let duplicate = connected.filter { $0.name == device.name }.count > 1
-                Menu(duplicate ? "\(device.name) (\(device.id.suffix(8)))" : device.name) {
-                    ForEach(device.roles) { role in
-                        Button {
-                            engine.updateRole(for: device, role: role)
-                        } label: {
-                            if device.role == role {
-                                Label(device.label(for: role), systemImage: "checkmark")
-                            } else {
-                                Text(device.label(for: role))
-                            }
-                        }
-                    }
-                }
+    private var quickSettings: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text("Follow macOS Output")
+                Spacer()
+                Toggle("Follow macOS Output", isOn: Binding(
+                    get: { engine.config.followMacOutputChanges == true },
+                    set: { engine.setFollowMacOutputChanges($0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(.blue)
             }
-            Divider()
-            Menu("When a Mic Is in Use") {
-                Picker("Playback", selection: Binding(
+            .foregroundStyle(engine.config.manageOutput ? Color.primary : Color.secondary)
+            .disabled(!engine.config.manageOutput)
+            .help(engine.config.manageOutput
+                  ? "Keep the output you choose in Control Center or Sound settings"
+                  : "macOS already controls output when automatic output switching is off")
+
+            HStack {
+                Text("When Mic Is in Use")
+                Spacer()
+                Picker("When Mic Is in Use", selection: Binding(
                     get: { engine.config.mediaAction },
                     set: { engine.setMediaAction($0) }
                 )) {
@@ -122,9 +134,37 @@ struct MenuBarView: View {
                         Text(action.label).tag(action)
                     }
                 }
-                .pickerStyle(.inline)
                 .labelsHidden()
+                .fixedSize()
+                .help("Choose what happens to playback when an app uses a microphone")
             }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+    }
+
+    private func deviceRules(_ connected: [DeviceGroup]) -> some View {
+        Menu {
+            ForEach(connected) { device in
+                let duplicate = connected.filter { $0.name == device.name }.count > 1
+                Menu(duplicate ? "\(device.name) (\(device.id.suffix(8)))" : device.name) {
+                    DeviceActions(engine: engine, group: device)
+                }
+            }
+            Divider()
+            Toggle("Automatic Input", isOn: Binding(
+                get: { engine.config.manageInput },
+                set: { engine.setManaged(.input, $0) }
+            ))
+            Toggle("Automatic Output", isOn: Binding(
+                get: { engine.config.manageOutput },
+                set: { engine.setManaged(.output, $0) }
+            ))
+            Toggle("Use Output for System Sounds", isOn: Binding(
+                get: { engine.config.lockSystemOutput },
+                set: { engine.setLockSystemOutput($0) }
+            ))
+            Divider()
             Button("Refresh Devices") { engine.retry() }
         } label: {
             Text("Device Rules")
@@ -143,9 +183,52 @@ struct MenuBarView: View {
     }
 }
 
+private struct DeviceActions: View {
+    @ObservedObject var engine: RoutingEngine
+    let group: DeviceGroup
+
+    var body: some View {
+        if group.roles.contains(.both) {
+            if let input = group.endpoint(for: .input), input.uid != engine.currentInputUID {
+                Button("Use Microphone Now") { engine.useEndpoint(.input, in: group) }
+            }
+            if let output = group.endpoint(for: .output), output.uid != engine.currentOutputUID {
+                Button("Use Output Now") { engine.useEndpoint(.output, in: group) }
+            }
+        }
+
+        Section("Use Device For") {
+            ForEach(group.roles) { role in
+                Button {
+                    engine.updateRole(for: group, role: role)
+                } label: {
+                    if group.role == role {
+                        Label(group.label(for: role), systemImage: "checkmark")
+                    } else {
+                        Text(group.label(for: role))
+                    }
+                }
+            }
+        }
+
+        if group.role != .ignore {
+            Divider()
+            ForEach([AudioRole.output, .input]) { role in
+                if group.role.allows(role), let device = group.endpoint(for: role) {
+                    Toggle("Include in \(role.title) Cycle", isOn: Binding(
+                        get: { engine.config.profiles[device.uid]?.cycles(role) == true },
+                        set: { engine.setCycleInclusion(device.uid, for: role, enabled: $0) }
+                    ))
+                }
+            }
+        }
+    }
+}
+
 private struct RouteSection: View {
     @ObservedObject var engine: RoutingEngine
     @ObservedObject var shortcuts: RouteShortcuts
+    let groups: [DeviceGroup]
     let role: AudioRole
     @State private var hoveringCycle = false
 
@@ -155,8 +238,7 @@ private struct RouteSection: View {
         let next = engine.nextDevice(for: role, current: current)
         let names = Dictionary(grouping: options, by: \.name)
         let direction = role.title.lowercased()
-        let hint = next.map { "Switch to \($0.name)" }
-            ?? (options.count < 2 ? "Connect another \(direction) device" : "Include more devices in Settings → Shortcuts")
+        let hint = cycleHint(next: next, options: options)
 
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 8) {
@@ -210,26 +292,43 @@ private struct RouteSection: View {
                     let duplicate = (names[device.name]?.count ?? 0) > 1
                     let name = duplicate ? "\(device.name) (\(device.uid.suffix(8)))" : device.name
 
-                    Button {
-                        if !selected || engine.temporaryUID(for: role) != nil {
-                            engine.selectDevice(role, device: device)
+                    HStack(spacing: 2) {
+                        Button {
+                            if !selected || engine.temporaryUID(for: role) != nil {
+                                engine.selectDevice(role, device: device)
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .opacity(selected ? 1 : 0)
+                                    .frame(width: 13)
+                                Image(systemName: symbol(for: device)).frame(width: 17)
+                                Text(name).lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 0)
+                                if preview { Text("Next").font(.caption) }
+                            }
                         }
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 12, weight: .semibold))
-                                .opacity(selected ? 1 : 0)
-                                .frame(width: 13)
-                            Image(systemName: symbol(for: device)).frame(width: 17)
-                            Text(name).lineLimit(1).truncationMode(.middle)
-                            Spacer(minLength: 0)
-                            if preview { Text("Next").font(.caption) }
+                        .buttonStyle(MenuRowStyle(preview: preview))
+                        .accessibilityLabel(name)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .help(selected ? "Current \(direction) · \(name)" : "Use \(name) for \(direction)")
+
+                        // Fixed-direction devices already communicate their role through the heading.
+                        if !preview, let group = groups.first(where: { $0.contains(device.uid) }),
+                           group.roles.contains(.both) {
+                            Menu(group.role.label) {
+                                DeviceActions(engine: engine, group: group)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .controlSize(.small)
+                            .fixedSize()
+                            .padding(.trailing, 10)
+                            .accessibilityLabel("Device rules for \(name)")
+                            .accessibilityValue(group.role.label)
+                            .help("Change how AudioLane uses \(name)")
                         }
                     }
-                    .buttonStyle(MenuRowStyle(preview: preview))
-                    .accessibilityLabel(name)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .help(selected ? "Current \(direction) · \(name)" : "Use \(name) for \(direction)")
                 }
             }
 
@@ -256,6 +355,18 @@ private struct RouteSection: View {
                 Text("No \(direction) devices available").foregroundStyle(.secondary).padding(.horizontal, 12)
             }
         }
+    }
+
+    private func cycleHint(next: LiveAudioDevice?, options: [LiveAudioDevice]) -> String {
+        if let next { return "Switch to \(next.name)" }
+        if let group = groups.first(where: { $0.roles.contains(.both) && !$0.role.allows(role) && $0.role != .ignore }) {
+            let action = role == .input ? "Use Microphone Now" : "Use Output Now"
+            return "Click \(group.role.label) beside \(group.name) and choose \(action)"
+        }
+        if options.count < 2 {
+            return "Connect another \(role.title.lowercased()) device or check Device Rules"
+        }
+        return "Include more devices in Settings → Shortcuts"
     }
 
     private func symbol(for device: LiveAudioDevice) -> String {

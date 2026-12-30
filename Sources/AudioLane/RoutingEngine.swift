@@ -155,7 +155,24 @@ final class RoutingEngine: ObservableObject {
         reconcile(role)
     }
 
-    func updateRole(for group: DeviceGroup, role: DeviceRole) {
+    // The explicit shortcut enables one endpoint without disabling the other.
+    // Apply the selection before reconciliation to avoid routing through a third device.
+    func useEndpoint(_ direction: AudioRole, in group: DeviceGroup) {
+        guard !sleeping, !topologyPending,
+              let current = deviceGroups.first(where: { $0.id == group.id }),
+              let endpoint = current.endpoint(for: direction) else { return }
+
+        if current.role.allows(direction) {
+            selectDevice(direction, device: endpoint)
+            return
+        }
+
+        let role = DeviceRole(input: direction == .input || current.role.allows(.input),
+                              output: direction == .output || current.role.allows(.output))
+        updateRole(for: current, role: role, selecting: direction)
+    }
+
+    func updateRole(for group: DeviceGroup, role: DeviceRole, selecting direction: AudioRole? = nil) {
         guard let current = deviceGroups.first(where: { $0.id == group.id }),
               current.roles.contains(role) else { return }
 
@@ -168,6 +185,10 @@ final class RoutingEngine: ObservableObject {
         }
         if current.contains(temporaryOutputUID), !role.allows(.output) {
             setTemporary(.output, nil)
+        }
+
+        if let direction, role.allows(direction), let endpoint = current.endpoint(for: direction) {
+            setTemporary(direction, endpoint.uid)
         }
 
         persistConfig()

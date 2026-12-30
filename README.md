@@ -5,7 +5,7 @@ AudioLane is a free Mac app from [Tsuga Digital](https://tsuga.digital). It lets
 For example, you can listen through Bluetooth headphones and speak into your Mac’s microphone. When you turn off the headphones, AudioLane can switch to the Mac’s speakers.
 
 <p align="center">
-  <img src="docs/screenshots/cycle.png" width="334" alt="The checkmark shows the current output. The blue highlight shows which headphones Cycle will select.">
+  <img src="docs/screenshots/cycle.png" width="334" alt="AudioLane highlights the MacBook Pro speakers as the next output. The headphones are the active input and output.">
 </p>
 
 *The screenshots show sample devices and settings.*
@@ -15,7 +15,7 @@ For example, you can listen through Bluetooth headphones and speak into your Mac
 You need a Mac with Apple silicon and macOS 14 or later.
 
 1. Quit AudioLane if it is open.
-2. Use Safari to [download AudioLane 0.6.4 for Apple silicon](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.4/AudioLane-0.6.4-arm64.dmg).
+2. Use Safari to [download AudioLane 0.6.5 for Apple silicon](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.5/AudioLane-0.6.5-arm64.dmg).
 3. Open the disk image (`.dmg`).
 4. Drag **AudioLane** to **Applications**.
 5. Eject the disk image.
@@ -24,11 +24,15 @@ You need a Mac with Apple silicon and macOS 14 or later.
 
 AudioLane opens in the menu bar. It does not open a separate window. If the app does not start, see [Troubleshooting](#troubleshooting).
 
-[Release notes and checksums](https://github.com/Tsuga-Digital/AudioLane/releases/tag/v0.6.4) · [ZIP download](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.4/AudioLane-0.6.4-arm64-notarized.zip)
+[Release notes and checksums](https://github.com/Tsuga-Digital/AudioLane/releases/tag/v0.6.5) · [ZIP download](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.5/AudioLane-0.6.5-arm64-notarized.zip)
 
 ## Choose your devices
 
 ### Set the role of each device
+
+If a device supports input and output, click its role beside its name in the menu bar. Select **Use Microphone Now** to enable the microphone and switch to it. This keeps the headphones available for playback. Select **Output Only (Lock Hi-Fi)** to exclude a Bluetooth headset microphone.
+
+Use **Device Rules** to include an ignored device or change which devices the shortcuts cycle through.
 
 Open **Settings → Devices**. Select a role for each device. AudioLane shows only the roles that the device supports.
 
@@ -63,7 +67,7 @@ With automatic switching on, AudioLane remembers your selection after a restart.
 
 ### Set keyboard shortcuts
 
-Version 0.6.4 uses **Control–Option–O** for output and **Control–Option–I** for input by default. It keeps your existing shortcuts.
+Version 0.6.5 uses **Control–Option–O** for output and **Control–Option–I** for input by default. It keeps your existing shortcuts.
 
 1. Open **Settings → Shortcuts**.
 2. Next to **Cycle output**, click the shortcut or **Record Shortcut**.
@@ -82,9 +86,9 @@ The shortcuts work in other apps while AudioLane runs. Each key combination sele
 
 To keep an output selection that you make in Control Center or Sound settings, use these steps.
 
-1. Open **Settings → Media & Rules**.
-2. Turn on **Guard Output (headphones/speakers) automatically**.
-3. Turn on **Follow macOS output changes**.
+1. Open AudioLane in the menu bar.
+2. Under **Device Rules**, turn on **Automatic Output**.
+3. Turn on **Follow macOS Output** in the main menu.
 
 This option is off by default. When it is on, AudioLane also follows changes that other apps make to the default output. Apps that select their own devices can bypass the macOS defaults.
 
@@ -92,7 +96,7 @@ To use the same output for system sounds, select **Keep macOS System Sounds on t
 
 ## Control playback when the microphone is active
 
-Open **Settings → Media & Rules**. Select what AudioLane does when an app uses a microphone.
+Use **When Mic Is in Use** in the menu bar to select an action. Adjust the volume and delay in **Settings → Media & Rules**.
 
 | Action | Result |
 | --- | --- |
@@ -129,7 +133,7 @@ AudioLane does not record audio or send usage data. You do not need an account. 
 
 ### AudioLane does not open
 
-If you received the app as an attachment, [download a fresh copy from GitHub](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.4/AudioLane-0.6.4-arm64.dmg) in Safari. Follow the installation steps above. Keep macOS security settings enabled.
+If you received the app as an attachment, [download a fresh copy from GitHub](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.5/AudioLane-0.6.5-arm64.dmg) in Safari. Follow the installation steps above. Keep macOS security settings enabled.
 
 Run these commands in Terminal. They show the macOS version and processor architecture, check the installed app and try to open it.
 

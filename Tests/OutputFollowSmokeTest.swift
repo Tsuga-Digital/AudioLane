@@ -152,9 +152,60 @@ struct OutputFollowSmokeTest {
         assert(restored.config.autoGuardEnabled)
         assert(ProfileStore.saved.manageInput && ProfileStore.saved.manageOutput)
         assert(restored.audio.output == "headphones")
+        try await checkHeadsetControls()
         print("PASS: Automatic switching toggle controls both roles and restores priorities")
         print("PASS: Direct selection, eligible roles, relaunch, disconnect and manual switching")
         print("PASS: Independent cycling, rapid changes, exclusions and read-back")
         print("PASS: Follow macOS, coalesced notifications, Resume Auto, disabling, disconnect and reconnect")
+    }
+
+    @MainActor private static func checkHeadsetControls() async throws {
+        ProfileStore.saved = AppConfig()
+        let engine = RoutingEngine()
+        let audio = engine.audio
+        let headsetMic = "00-11-22-33-44-55:input"
+        let headsetOut = "00-11-22-33-44-55:output"
+        let speakers = audio.devices[0]
+
+        // One Bluetooth headset can have two Core Audio endpoints.
+        audio.devices = [
+            speakers,
+            LiveAudioDevice(deviceID: 2, uid: headsetOut, name: "Headset", inputChannels: 0, outputChannels: 2,
+                            isAlive: true, canDefaultInput: false, canDefaultOutput: true, transport: .bluetooth, isInputRunning: false),
+            LiveAudioDevice(deviceID: 3, uid: headsetMic, name: "Headset", inputChannels: 1, outputChannels: 0,
+                            isAlive: true, canDefaultInput: true, canDefaultOutput: false, transport: .bluetooth, isInputRunning: false),
+            LiveAudioDevice(deviceID: 4, uid: "builtin", name: "Mic", inputChannels: 1, outputChannels: 0,
+                            isAlive: true, canDefaultInput: true, canDefaultOutput: false, transport: .builtIn, isInputRunning: false)
+        ]
+        audio.input = "builtin"
+        audio.output = headsetOut
+        engine.retry()
+
+        let headset = engine.deviceGroups.first { $0.contains(headsetOut) }!
+        let builtIn = engine.deviceGroups.first { $0.contains(speakers.uid) }!
+        assert(headset.contains(headsetMic) && headset.role == .outputOnly)
+        assert(headset.roles.contains(.both) && !builtIn.roles.contains(.both))
+        assert(engine.options(for: .input).map(\.uid) == ["builtin"])
+
+        engine.useEndpoint(.input, in: builtIn)
+        assert(audio.input == "builtin")
+        engine.useEndpoint(.input, in: headset)
+        try await Task.sleep(for: .milliseconds(550))
+        assert(engine.currentInputUID == headsetMic && engine.currentOutputUID == headsetOut)
+        assert(engine.config.selectedInputUID == headsetMic && audio.writes == 0)
+        assert(engine.deviceGroups.first { $0.contains(headsetOut) }?.role == .both)
+        assert(engine.nextDevice(for: .input, current: headsetMic)?.uid == "builtin")
+
+        engine.updateRole(for: headset, role: .outputOnly)
+        try await Task.sleep(for: .milliseconds(550))
+        assert(engine.currentInputUID == "builtin" && engine.currentOutputUID == headsetOut)
+        assert(engine.config.selectedInputUID == nil && audio.writes == 0)
+
+        // An open menu must not re-enable a microphone that disconnected.
+        audio.devices.removeAll { $0.uid == headsetMic }
+        engine.retry()
+        engine.useEndpoint(.input, in: headset)
+        assert(audio.input == "builtin" && engine.config.profiles[headsetMic]?.role == .ignore)
+        print("PASS: Headset microphone activation, output preservation, fallback and stale menu safety")
     }
 }
