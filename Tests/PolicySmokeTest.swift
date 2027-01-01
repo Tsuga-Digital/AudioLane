@@ -137,6 +137,22 @@ struct PolicySmokeTest {
 
         let inputs = SelectionPolicy.options(for: .input, devices: devices, profiles: profiles)
         assert(inputs == [sonyWired, macMic])
+
+        // A single Bluetooth endpoint can provide both audio directions.
+        // Output Only offers its mic separately, while Ignore keeps both rows visible.
+        let groups = DeviceGroup.make(profiles: Array(profiles.values), devices: devices)
+        let inputMenu = RouteMenuItem.make(for: .input, groups: groups)
+        assert(inputMenu.filter(\.excluded).map(\.device) == [airpods])
+        assert(inputMenu.filter { !$0.excluded }.map(\.device) == inputs)
+
+        var ignored = profiles[airpods.uid]!
+        ignored.role = .ignore
+        let ignoredGroups = DeviceGroup.make(profiles: [ignored], devices: [airpods])
+        for role in [AudioRole.input, .output] {
+            let rows = RouteMenuItem.make(for: role, groups: ignoredGroups)
+            assert(rows.map(\.device) == [airpods] && rows.first?.group.role == .ignore)
+        }
+
         var duplex = profiles[sonyWired.uid]!
         duplex.role = .both
         duplex.includeInInputCycle = false
@@ -219,6 +235,12 @@ struct PolicySmokeTest {
 
             let byUID = Dictionary(uniqueKeysWithValues: saved.map { ($0.uid, $0) })
             for direction in AudioRole.allCases {
+                assert(RouteMenuItem.make(for: direction, groups: [offline]).isEmpty)
+                let connected = DeviceGroup.make(profiles: saved, devices: [input, output])
+                let rows = RouteMenuItem.make(for: direction, groups: connected)
+                assert(rows.count == 1 && rows[0].excluded == !choice.allows(direction))
+                assert(rows[0].device == headset.endpoint(for: direction))
+
                 let target = SelectionPolicy.bestCandidate(for: direction, devices: [input, output], profiles: byUID)
                 assert(target == (choice.allows(direction) ? headset.endpoint(for: direction) : nil))
             }

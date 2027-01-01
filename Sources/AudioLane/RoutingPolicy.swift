@@ -112,18 +112,10 @@ enum SelectionPolicy {
             profiles[device.uid] ?? defaultProfile(for: device)
         }
 
-        func priority(_ device: LiveAudioDevice) -> Int {
-            role == .input ? profile(device).inputPriority : profile(device).outputPriority
-        }
-
         return devices.filter { device in
             device.usable(for: role) && profile(device).role.allows(role)
         }.sorted { lhs, rhs in
-            let left = priority(lhs)
-            let right = priority(rhs)
-            if left != right { return left > right }
-            let order = lhs.name.localizedStandardCompare(rhs.name)
-            return order == .orderedSame ? lhs.uid < rhs.uid : order == .orderedAscending
+            profile(lhs).precedes(profile(rhs), for: role)
         }
     }
 

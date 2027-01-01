@@ -15,7 +15,7 @@ For example, you can listen through Bluetooth headphones and speak into your Mac
 You need a Mac with Apple silicon and macOS 14 or later.
 
 1. Quit AudioLane if it is open.
-2. Use Safari to [download AudioLane 0.6.5 for Apple silicon](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.5/AudioLane-0.6.5-arm64.dmg).
+2. Use Safari to [download AudioLane 0.6.7 for Apple silicon](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.7/AudioLane-0.6.7-arm64.dmg).
 3. Open the disk image (`.dmg`).
 4. Drag **AudioLane** to **Applications**.
 5. Eject the disk image.
@@ -24,15 +24,17 @@ You need a Mac with Apple silicon and macOS 14 or later.
 
 AudioLane opens in the menu bar. It does not open a separate window. If the app does not start, see [Troubleshooting](#troubleshooting).
 
-[Release notes and checksums](https://github.com/Tsuga-Digital/AudioLane/releases/tag/v0.6.5) · [ZIP download](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.5/AudioLane-0.6.5-arm64-notarized.zip)
+[Release notes and checksums](https://github.com/Tsuga-Digital/AudioLane/releases/tag/v0.6.7) · [ZIP download](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.7/AudioLane-0.6.7-arm64-notarized.zip)
 
 ## Choose your devices
 
 ### Set the role of each device
 
-If a device supports input and output, click its role beside its name in the menu bar. Select **Use Microphone Now** to enable the microphone and switch to it. This keeps the headphones available for playback. Select **Output Only (Lock Hi-Fi)** to exclude a Bluetooth headset microphone.
+If a device supports input and output, click its role beside its name in the menu bar. Select **Use Microphone Now** to switch to the microphone and keep the headphones available for playback.
 
-Use **Device Rules** to include an ignored device or change which devices the shortcuts cycle through.
+For a Bluetooth headset, select **Output Only (Lock Hi-Fi)** to keep the microphone out of automatic switching and **Cycle**. If macOS still detects the microphone, it stays under **Input**. Click **Use Mic** to switch to it and save **Input & Output**. If macOS already uses the microphone, click **Include Mic** to save the same rule.
+
+Connected devices stay in the menu even when marked **Ignored**. Click the device name under **Output** or **Input** to enable and use just that direction. Click **Ignored** to change the rule. Ignored devices stay out of automatic switching and **Cycle**.
 
 Open **Settings → Devices**. Select a role for each device. AudioLane shows only the roles that the device supports.
 
@@ -67,7 +69,7 @@ With automatic switching on, AudioLane remembers your selection after a restart.
 
 ### Set keyboard shortcuts
 
-Version 0.6.5 uses **Control–Option–O** for output and **Control–Option–I** for input by default. It keeps your existing shortcuts.
+Version 0.6.7 uses **Control–Option–O** for output and **Control–Option–I** for input by default. It keeps your existing shortcuts.
 
 1. Open **Settings → Shortcuts**.
 2. Next to **Cycle output**, click the shortcut or **Record Shortcut**.
@@ -133,7 +135,7 @@ AudioLane does not record audio or send usage data. You do not need an account. 
 
 ### AudioLane does not open
 
-If you received the app as an attachment, [download a fresh copy from GitHub](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.5/AudioLane-0.6.5-arm64.dmg) in Safari. Follow the installation steps above. Keep macOS security settings enabled.
+If you received the app as an attachment, [download a fresh copy from GitHub](https://github.com/Tsuga-Digital/AudioLane/releases/download/v0.6.7/AudioLane-0.6.7-arm64.dmg) in Safari. Follow the installation steps above. Keep macOS security settings enabled.
 
 Run these commands in Terminal. They show the macOS version and processor architecture, check the installed app and try to open it.
 

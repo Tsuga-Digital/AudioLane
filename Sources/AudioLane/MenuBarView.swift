@@ -234,11 +234,11 @@ private struct RouteSection: View {
 
     var body: some View {
         let current = engine.currentUID(for: role)
-        let options = engine.options(for: role)
+        let items = RouteMenuItem.make(for: role, groups: groups)
         let next = engine.nextDevice(for: role, current: current)
-        let names = Dictionary(grouping: options, by: \.name)
+        let names = Dictionary(grouping: items, by: \.device.name)
         let direction = role.title.lowercased()
-        let hint = cycleHint(next: next, options: options)
+        let hint = cycleHint(next: next, items: items)
 
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 8) {
@@ -255,7 +255,12 @@ private struct RouteSection: View {
                         .font(.caption)
                         .help("Use the highest-priority \(direction) again")
                 }
-                if let key = shortcuts.keys[role], shortcuts.errors[role] == nil {
+                if let error = shortcuts.errors[role] {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .accessibilityLabel(error)
+                        .help("\(error) Open Settings → Shortcuts.")
+                } else if next != nil, let key = shortcuts.keys[role] {
                     Text(key.label).foregroundStyle(.secondary)
                 }
                 Button {
@@ -277,7 +282,7 @@ private struct RouteSection: View {
             .padding(.trailing, 10)
             .padding(.bottom, 2)
 
-            if let current, !options.contains(where: { $0.uid == current }) {
+            if let current, !current.isEmpty, !items.contains(where: { $0.id == current }) {
                 Label(engine.displayName(for: current), systemImage: "checkmark")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -286,57 +291,26 @@ private struct RouteSection: View {
             }
 
             let rows = VStack(spacing: 1) {
-                ForEach(options) { device in
+                ForEach(items) { item in
+                    let device = item.device
                     let selected = device.uid == current
                     let preview = hoveringCycle && device.uid == next?.uid
                     let duplicate = (names[device.name]?.count ?? 0) > 1
-                    let name = duplicate ? "\(device.name) (\(device.uid.suffix(8)))" : device.name
+                    let name = duplicate ? "\(device.name) (\(item.group.id.suffix(8)))" : device.name
 
-                    HStack(spacing: 2) {
-                        Button {
-                            if !selected || engine.temporaryUID(for: role) != nil {
-                                engine.selectDevice(role, device: device)
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .opacity(selected ? 1 : 0)
-                                    .frame(width: 13)
-                                Image(systemName: symbol(for: device)).frame(width: 17)
-                                Text(name).lineLimit(1).truncationMode(.middle)
-                                Spacer(minLength: 0)
-                                if preview { Text("Next").font(.caption) }
-                            }
-                        }
-                        .buttonStyle(MenuRowStyle(preview: preview))
-                        .accessibilityLabel(name)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .help(selected ? "Current \(direction) · \(name)" : "Use \(name) for \(direction)")
-
-                        // Fixed-direction devices already communicate their role through the heading.
-                        if !preview, let group = groups.first(where: { $0.contains(device.uid) }),
-                           group.roles.contains(.both) {
-                            Menu(group.role.label) {
-                                DeviceActions(engine: engine, group: group)
-                            }
-                            .menuStyle(.borderlessButton)
-                            .controlSize(.small)
-                            .fixedSize()
-                            .padding(.trailing, 10)
-                            .accessibilityLabel("Device rules for \(name)")
-                            .accessibilityValue(group.role.label)
-                            .help("Change how AudioLane uses \(name)")
-                        }
+                    if item.excluded {
+                        excludedRow(item, name: name, selected: selected)
+                    } else {
+                        selectableRow(item, name: name, selected: selected, preview: preview)
                     }
                 }
             }
 
-            if options.count > 5 {
+            if items.count > 5 {
                 ScrollViewReader { proxy in
                     ScrollView { rows }.frame(height: 134)
-                        .onChange(of: hoveringCycle) { _, hovering in
-                            if hovering, let next { proxy.scrollTo(next.uid) }
+                        .onChange(of: hoveringCycle ? next?.uid : current, initial: true) { _, uid in
+                            if let uid { proxy.scrollTo(uid) }
                         }
                 }
             } else {
@@ -351,19 +325,109 @@ private struct RouteSection: View {
                 }
                 .padding(.horizontal, 12)
                 .font(.caption)
-            } else if options.isEmpty && current == nil {
-                Text("No \(direction) devices available").foregroundStyle(.secondary).padding(.horizontal, 12)
+            } else if items.isEmpty && (current ?? "").isEmpty {
+                HStack {
+                    Text("No \(direction) devices connected").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Refresh") { engine.retry(role) }.buttonStyle(.link)
+                }
+                .padding(.horizontal, 12)
             }
         }
     }
 
-    private func cycleHint(next: LiveAudioDevice?, options: [LiveAudioDevice]) -> String {
-        if let next { return "Switch to \(next.name)" }
-        if let group = groups.first(where: { $0.roles.contains(.both) && !$0.role.allows(role) && $0.role != .ignore }) {
-            let action = role == .input ? "Use Microphone Now" : "Use Output Now"
-            return "Click \(group.role.label) beside \(group.name) and choose \(action)"
+    private func excludedRow(_ item: RouteMenuItem, name: String, selected: Bool) -> some View {
+        let action = item.action(selected: selected)
+        let direction = role.title.lowercased()
+        let hint = selected
+            ? "Already in use by macOS. Include this \(direction) in AudioLane."
+            : "Enable this \(direction) and switch to it."
+
+        return HStack(spacing: 2) {
+            Button {
+                engine.useEndpoint(role, in: item.group)
+            } label: {
+                HStack(spacing: 4) {
+                    deviceLabel(name, symbol: symbol(for: item.device), selected: selected)
+                    Text(action).font(.caption.weight(.medium))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 5))
+                        .fixedSize()
+                }
+            }
+            .buttonStyle(MenuRowStyle())
+            .accessibilityLabel("\(action) for \(name), \(direction)")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityHint(hint)
+            .help(hint)
+
+            if item.group.role == .ignore {
+                roleMenu(item.group, name: name)
+            }
         }
-        if options.count < 2 {
+    }
+
+    private func deviceLabel(_ name: String, symbol: String, selected: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 12, weight: .semibold))
+                .opacity(selected ? 1 : 0)
+                .frame(width: 13)
+            Image(systemName: symbol).frame(width: 17)
+            Text(name).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func selectableRow(_ item: RouteMenuItem, name: String, selected: Bool, preview: Bool) -> some View {
+        let direction = role.title.lowercased()
+
+        return HStack(spacing: 2) {
+            Button {
+                if !selected || engine.temporaryUID(for: role) != nil {
+                    engine.selectDevice(role, device: item.device)
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    deviceLabel(name, symbol: symbol(for: item.device), selected: selected)
+                    if preview { Text("Next").font(.caption) }
+                }
+            }
+            .buttonStyle(MenuRowStyle(preview: preview))
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .help(selected ? "Current \(direction) · \(name)" : "Use \(name) for \(direction)")
+
+            // Fixed-direction devices already communicate their role through the heading.
+            if !preview, item.group.roles.contains(.both) {
+                roleMenu(item.group, name: name)
+            }
+        }
+    }
+
+    private func roleMenu(_ group: DeviceGroup, name: String) -> some View {
+        let title = group.role == .ignore ? group.role.shortLabel : group.role.label
+
+        return Menu(title) {
+            DeviceActions(engine: engine, group: group)
+        }
+        .menuStyle(.borderlessButton)
+        .controlSize(.small)
+        .fixedSize()
+        .padding(.trailing, 10)
+        .accessibilityLabel("Device rules for \(name)")
+        .accessibilityValue(title)
+        .help("Change how AudioLane uses \(name)")
+    }
+
+    private func cycleHint(next: LiveAudioDevice?, items: [RouteMenuItem]) -> String {
+        if let next { return "Switch to \(next.name)" }
+        if let item = items.first(where: \.excluded) {
+            let action = item.action(selected: item.id == engine.currentUID(for: role))
+            return "Click \(action) beside \(item.device.name)"
+        }
+        if items.count < 2 {
             return "Connect another \(role.title.lowercased()) device or check Device Rules"
         }
         return "Include more devices in Settings → Shortcuts"

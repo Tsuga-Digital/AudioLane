@@ -183,9 +183,35 @@ struct OutputFollowSmokeTest {
 
         let headset = engine.deviceGroups.first { $0.contains(headsetOut) }!
         let builtIn = engine.deviceGroups.first { $0.contains(speakers.uid) }!
+
+        func menu(_ role: AudioRole) -> [RouteMenuItem] {
+            RouteMenuItem.make(for: role, groups: engine.deviceGroups)
+        }
+
         assert(headset.contains(headsetMic) && headset.role == .outputOnly)
         assert(headset.roles.contains(.both) && !builtIn.roles.contains(.both))
         assert(engine.options(for: .input).map(\.uid) == ["builtin"])
+        assert(menu(.input).map(\.id) == ["builtin", headsetMic])
+        assert(menu(.input).filter(\.excluded).map(\.id) == [headsetMic])
+        assert(menu(.output).map(\.id) == engine.options(for: .output).map(\.uid))
+        assert(engine.nextDevice(for: .input, current: "builtin") == nil)
+
+        // A change in macOS moves only the checkmark, even when the headset mic
+        // is excluded from automatic switching and has a higher saved priority.
+        engine.updatePriority(for: headsetMic, inputPriority: 70)
+        assert(SelectionPolicy.bestCandidate(for: .input, devices: audio.devices,
+                                             profiles: engine.config.profiles)?.uid == "builtin")
+        engine.setManaged(.input, false)
+        for uid in [headsetMic, "builtin"] {
+            audio.input = uid
+            audio.onDefaultDeviceChanged(false)
+            try await Task.sleep(for: .milliseconds(400))
+            assert(engine.currentInputUID == uid)
+            assert(menu(.input).map(\.id) == [headsetMic, "builtin"])
+            assert(menu(.input).first?.excluded == true)
+            assert(engine.config.profiles[headsetMic]?.role == .ignore)
+        }
+        engine.setManaged(.input, true)
 
         engine.useEndpoint(.input, in: builtIn)
         assert(audio.input == "builtin")
@@ -194,18 +220,53 @@ struct OutputFollowSmokeTest {
         assert(engine.currentInputUID == headsetMic && engine.currentOutputUID == headsetOut)
         assert(engine.config.selectedInputUID == headsetMic && audio.writes == 0)
         assert(engine.deviceGroups.first { $0.contains(headsetOut) }?.role == .both)
+        assert(menu(.input).map(\.id) == [headsetMic, "builtin"])
+        assert(!menu(.input).contains(where: \.excluded))
         assert(engine.nextDevice(for: .input, current: headsetMic)?.uid == "builtin")
 
         engine.updateRole(for: headset, role: .outputOnly)
         try await Task.sleep(for: .milliseconds(550))
         assert(engine.currentInputUID == "builtin" && engine.currentOutputUID == headsetOut)
         assert(engine.config.selectedInputUID == nil && audio.writes == 0)
+        assert(menu(.input).first?.excluded == true)
+
+        // In manual mode macOS can keep using a headset that AudioLane ignores.
+        // Restoring Output Only makes the mic available for explicit use again.
+        engine.setAutoGuard(false)
+        engine.updateRole(for: headset, role: .ignore)
+        assert(engine.currentOutputUID == headsetOut && audio.writes == 0)
+        assert(menu(.input).map(\.id) == [headsetMic, "builtin"])
+        assert(menu(.output).filter { $0.id == headsetOut }.count == 1)
+        assert(engine.options(for: .output).allSatisfy { $0.uid != headsetOut })
+
+        audio.output = speakers.uid
+        engine.retry()
+        let ignoredRow = menu(.output).first { $0.id == headsetOut }!
+        assert(ignoredRow.group.role == .ignore)
+        assert(engine.nextDevice(for: .output, current: speakers.uid) == nil)
+
+        engine.useEndpoint(.output, in: ignoredRow.group)
+        try await Task.sleep(for: .milliseconds(550))
+        assert(engine.currentOutputUID == headsetOut && engine.currentInputUID == "builtin")
+        assert(engine.config.profiles[headsetMic]?.role == .ignore)
+
+        let micRow = menu(.input).first { $0.excluded }!
+        engine.useEndpoint(.input, in: micRow.group)
+        try await Task.sleep(for: .milliseconds(550))
+        assert(engine.currentInputUID == headsetMic && engine.currentOutputUID == headsetOut)
+        assert(audio.writes == 1 && !engine.config.autoGuardEnabled)
+        assert(engine.config.selectedInputUID == nil)
+        assert(menu(.input).filter { $0.id == headsetMic }.count == 1)
+
+        audio.input = "builtin"
+        engine.updateRole(for: headset, role: .outputOnly)
 
         // An open menu must not re-enable a microphone that disconnected.
         audio.devices.removeAll { $0.uid == headsetMic }
         engine.retry()
+        assert(menu(.input).map(\.id) == ["builtin"])
         engine.useEndpoint(.input, in: headset)
         assert(audio.input == "builtin" && engine.config.profiles[headsetMic]?.role == .ignore)
-        print("PASS: Headset microphone activation, output preservation, fallback and stale menu safety")
+        print("PASS: Headset microphone visibility, activation, output preservation, fallback and stale menu safety")
     }
 }

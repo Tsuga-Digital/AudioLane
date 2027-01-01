@@ -170,6 +170,15 @@ struct DeviceProfile: Codable, Identifiable, Equatable {
 
     var includeInInputCycle: Bool? = nil
 
+    func precedes(_ other: DeviceProfile, for direction: AudioRole) -> Bool {
+        let left = direction == .input ? inputPriority : outputPriority
+        let right = direction == .input ? other.inputPriority : other.outputPriority
+        if left != right { return left > right }
+
+        let order = displayName.localizedStandardCompare(other.displayName)
+        return order == .orderedSame ? uid < other.uid : order == .orderedAscending
+    }
+
     func cycles(_ role: AudioRole) -> Bool {
         (role == .input ? includeInInputCycle : includeInCycle) ?? (transport != .virtual && transport != .aggregate)
     }
@@ -312,6 +321,35 @@ struct DeviceGroup: Identifiable {
             if lhs.connected != rhs.connected { return lhs.connected }
             let order = lhs.name.localizedStandardCompare(rhs.name)
             return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
+        }
+    }
+}
+
+/// Connection determines visibility. A saved rule only changes the row's action.
+struct RouteMenuItem: Identifiable {
+    let device: LiveAudioDevice
+    let group: DeviceGroup
+    let direction: AudioRole
+
+    var id: String { device.uid }
+    var excluded: Bool { !group.role.allows(direction) }
+
+    func action(selected: Bool) -> String {
+        if group.role == .ignore { return selected ? "Include" : "Use" }
+        let endpoint = direction == .input ? "Mic" : "Output"
+        return selected ? "Include \(endpoint)" : "Use \(endpoint)"
+    }
+
+    static func make(for role: AudioRole, groups: [DeviceGroup]) -> [Self] {
+        // Keep the row in place when its rule or the macOS default changes.
+        return groups.compactMap { group -> Self? in
+            guard let device = group.endpoint(for: role) else { return nil }
+            return Self(device: device, group: group, direction: role)
+        }.sorted { lhs, rhs in
+            guard let left = lhs.group.profile(for: role),
+                  let right = rhs.group.profile(for: role) else { return lhs.id < rhs.id }
+
+            return left.precedes(right, for: role)
         }
     }
 }

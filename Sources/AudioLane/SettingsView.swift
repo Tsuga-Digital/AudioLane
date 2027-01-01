@@ -75,7 +75,10 @@ private struct DevicesSettingsTab: View {
                                     .foregroundStyle(.secondary)
                                     .textSelection(.enabled)
                             }
-                            Text("\(group.transport.rawValue) • \(connected ? "Connected" : "Offline")")
+                            let active = AudioRole.allCases.filter { group.contains(engine.currentUID(for: $0)) }
+                            let status = active.isEmpty ? (connected ? "Connected" : "Offline")
+                                : "Current " + active.map { $0.title.lowercased() }.joined(separator: " & ")
+                            Text("\(group.transport.rawValue) • \(status)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -85,7 +88,7 @@ private struct DevicesSettingsTab: View {
                         priority(.input, for: group).frame(width: 90)
                         priority(.output, for: group).frame(width: 96)
 
-                        Picker("", selection: Binding(
+                        Picker("Role for \(group.name)", selection: Binding(
                             get: { group.role },
                             set: { engine.updateRole(for: group, role: $0) }
                         )) {
@@ -121,7 +124,7 @@ private struct DevicesSettingsTab: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer()
-                Button("Reconcile Now") {
+                Button("Refresh Devices") {
                     engine.retry()
                 }
             }
@@ -166,12 +169,12 @@ private struct MediaSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Routing Guard") {
-                Toggle("Guard Input (microphone) automatically", isOn: Binding(
+            Section("Automatic Switching") {
+                Toggle("Automatic Input", isOn: Binding(
                     get: { engine.config.manageInput },
                     set: { engine.setManaged(.input, $0) }
                 ))
-                Toggle("Guard Output (headphones/speakers) automatically", isOn: Binding(
+                Toggle("Automatic Output", isOn: Binding(
                     get: { engine.config.manageOutput },
                     set: { engine.setManaged(.output, $0) }
                 ))
@@ -180,11 +183,13 @@ private struct MediaSettingsTab: View {
                     set: { engine.setFollowMacOutputChanges($0) }
                 ))
                 .disabled(!engine.config.manageOutput)
-                Text("Honor output changes from Control Center, Sound settings or other apps until the device disconnects or you choose Resume Auto. Ignored and input-only devices stay excluded.")
+                Text(engine.config.manageOutput
+                     ? "Keep the output chosen in macOS until it disconnects or you click Resume Auto. Only devices enabled for output are eligible."
+                     : "macOS controls output while Automatic Output is off.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                Toggle("Keep macOS System Sounds on the allowed output device", isOn: Binding(
+                Toggle("Use Output for System Sounds", isOn: Binding(
                     get: { engine.config.lockSystemOutput },
                     set: { engine.setLockSystemOutput($0) }
                 ))
@@ -309,9 +314,7 @@ private struct LogSettingsTab: View {
                 Text("Routing Activity")
                     .font(.title3.weight(.semibold))
                 Spacer()
-                Button("Clear") {
-                    engine.clearLogs()
-                }
+                Button("Clear") { engine.clearLogs() }.disabled(engine.logs.isEmpty)
             }
 
             if engine.logs.isEmpty {
@@ -346,7 +349,7 @@ private struct ShortcutsTab: View {
     @State private var direction = AudioRole.output
 
     var body: some View {
-        let devices = engine.options(for: direction)
+        let items = RouteMenuItem.make(for: direction, groups: engine.deviceGroups)
         Form {
             Section {
                 shortcutRow(.output)
@@ -364,14 +367,34 @@ private struct ShortcutsTab: View {
                 }
                 .pickerStyle(.segmented)
 
-                if devices.isEmpty {
-                    Text("No eligible devices. Check roles in Devices.").foregroundStyle(.secondary)
+                if items.isEmpty {
+                    Text("No \(direction.title.lowercased()) devices connected.")
+                        .foregroundStyle(.secondary)
                 }
-                ForEach(devices) { device in
-                    cycleToggle(device, role: direction)
+
+                ForEach(items) { item in
+                    if item.excluded {
+                        HStack {
+                            Label(item.device.name, systemImage: item.device.transport.symbolName)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Picker("Role for \(item.device.name)", selection: Binding(
+                                get: { item.group.role },
+                                set: { engine.updateRole(for: item.group, role: $0) }
+                            )) {
+                                ForEach(item.group.roles) { role in
+                                    Text(role == .ignore ? "Ignored" : role.label).tag(role)
+                                }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                        }
+                    } else {
+                        cycleToggle(item.device, role: direction)
+                    }
                 }
             } footer: {
-                Text("Select the devices to cycle through in priority order. You can still choose any eligible device by name in the menu bar.")
+                Text("Cycle follows priority order. Unchecked devices remain selectable by name. Change a device’s role to make it available for this direction.")
             }
         }
         .formStyle(.grouped)
